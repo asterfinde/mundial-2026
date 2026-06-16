@@ -278,6 +278,19 @@ def ranking_a_fuerza(ranking):
 
 
 def calcular_factor_h2h(resultados_h2h, equipo_a, equipo_b):
+    """
+    Calcula el factor de ajuste H2H con peso progresivo según cantidad de partidos.
+
+    Escala de confianza:
+      1 partido  →  peso 0.20  (20% H2H, 80% ranking FIFA)
+      2 partidos →  peso 0.40
+      3 partidos →  peso 0.60
+      4 partidos →  peso 0.75
+      5+ partidos → peso 0.90  (máximo — siempre algo de ranking)
+
+    Con pocos partidos el H2H apenas mueve el factor.
+    Con muchos partidos el H2H domina la corrección.
+    """
     if not resultados_h2h:
         return 1.0, 1.0
 
@@ -303,10 +316,20 @@ def calcular_factor_h2h(resultados_h2h, equipo_a, equipo_b):
     tasa_b    = (victorias_b + 0.5 * empates) / total
     dif_goles = (goles_a_total - goles_b_total) / total
 
-    factor_a = 1.0 + (tasa_a - 0.5) * 0.4 + dif_goles * 0.05
-    factor_b = 1.0 + (tasa_b - 0.5) * 0.4 - dif_goles * 0.05
+    # ── Peso progresivo según cantidad de partidos ──
+    tabla_pesos = {1: 0.20, 2: 0.40, 3: 0.60, 4: 0.75}
+    peso = tabla_pesos.get(total, 0.90)   # 5+ partidos → 0.90
 
-    return max(0.6, factor_a), max(0.6, factor_b)
+    # Factor bruto (sin ponderar) — igual que antes
+    factor_a_bruto = 1.0 + (tasa_a - 0.5) * 0.4 + dif_goles * 0.05
+    factor_b_bruto = 1.0 + (tasa_b - 0.5) * 0.4 - dif_goles * 0.05
+
+    # Interpolar entre neutro (1.0) y factor bruto según el peso
+    # peso=0.20 → casi neutro | peso=0.90 → casi factor bruto
+    factor_a = 1.0 + (factor_a_bruto - 1.0) * peso
+    factor_b = 1.0 + (factor_b_bruto - 1.0) * peso
+
+    return max(0.7, factor_a), max(0.7, factor_b)
 
 
 def simular_partido(fuerza_a, fuerza_b, factor_a=1.0, factor_b=1.0):
